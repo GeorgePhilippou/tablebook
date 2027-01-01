@@ -68,10 +68,24 @@ function draft(recipe) {
   return !recipe.steps?.length;
 }
 
+const coverStyles = [
+  { file: 'seafood', label: 'Seafood illustration', matches: /\b(fish|seafood|salmon|cod|tuna|trout|prawns?|shrimp|crabs?|lobster|mussels?|sardines?|scallops?|haddock|halibut|tilapia)\b/i },
+  { file: 'roasting', label: 'Meat and poultry illustration', matches: /\b(meat|poultry|chicken|turkey|lamb|beef|pork|steak|sausages?|bacon|ham|meatballs?|venison|duck)\b/i },
+  { file: 'baking', label: 'Baking illustration', matches: /\b(baking|breads?|cakes?|cheesecake|cookies?|muffins?|biscuits?|brownies?|scones?|pastry|desserts?|puddings?|sweet|tarts?|pie)\b/i },
+  { file: 'garden', label: 'Vegetable illustration', matches: /\b(vegetables?|vegetarian|vegan|salads?|lentils?|aubergines?|eggplants?|cauliflower|courgettes?|zucchini|broccoli|beans?|carrots?|mushrooms?|chickpeas?)\b/i }
+];
+const pantryCover = { file: 'pantry', label: 'Cookbook illustration' };
+
+function coverFor(recipe) {
+  if (recipe.image) return { src: recipe.image, alt: recipe.imageAlt };
+  const cover = coverStyles.find(style => style.matches.test(recipe.title)) ||
+    coverStyles.find(style => style.matches.test(recipe.category)) || pantryCover;
+  return { src: `assets/cover-${cover.file}.jpg`, alt: cover.label };
+}
+
 function art(recipe, className) {
-  return `<div class="${className}">${recipe.image
-    ? `<img src="${escape(recipe.image)}" alt="${escape(recipe.imageAlt)}">`
-    : '<span aria-hidden="true">⌑</span>'}</div>`;
+  const cover = coverFor(recipe);
+  return `<div class="${className}"><img src="${escape(cover.src)}" alt="${escape(cover.alt)}"></div>`;
 }
 
 function card(recipe) {
@@ -151,7 +165,7 @@ function recipePage(recipe) {
             : '<button class="button" data-action="cook">Start cooking</button><button class="button button-outline" data-action="edit">Edit recipe</button>'}
         </div>
       </div>
-      ${recipe.image || !draft(recipe) ? art(recipe, 'detail-art') : ''}
+      ${art(recipe, 'detail-art')}
     </div>
     ${draft(recipe)
       ? `<section class="panel draft-panel"><h2>Recipe details</h2><p>${escape(recipe.draftNote || 'This link is saved. Format it with ChatGPT and import the result, or enter the recipe yourself.')}</p>
@@ -194,7 +208,7 @@ function openRecipe(recipe, replaceId) {
 
 function addDialog() {
   showDialog(`<h2 id="dialog-title">Add a recipe</h2>
-    <p>Paste a recipe website link to preview the ingredients and steps. You can add your own photo before saving.</p>
+    <p>Paste a recipe website link to preview the ingredients, steps and illustrated cover.</p>
     <form id="link-form">
       <label class="field">Recipe link <input type="url" name="url" required placeholder="https://…" maxlength="2000" inputmode="url" autocomplete="off"></label>
       <div class="form-actions"><button class="button" value="fetch">Import from link</button>
@@ -208,6 +222,7 @@ function addDialog() {
 function previewImport(recipe) {
   const itemCount = recipe.ingredients.reduce((count, group) => count + group.items.length, 0);
   showDialog(`<h2 id="dialog-title">Review recipe</h2>
+    ${art(recipe, 'import-cover')}
     <div class="import-preview">
       <p class="eyebrow">${escape(recipe.sourceName)}</p>
       <h3>${escape(recipe.title)}</h3>
@@ -219,7 +234,7 @@ function previewImport(recipe) {
         <ol>${recipe.steps.map(step => `<li>${escape(step.text)}</li>`).join('')}</ol>
       </details>
     </div>
-    <label class="field">Cover photo (optional) <input id="import-photo" type="file" accept="image/*"></label>
+    <label class="field">Use your own cover photo (optional) <input id="import-photo" type="file" accept="image/*"></label>
     <div class="form-error" id="import-error" role="status"></div>
     <div class="form-actions"><button class="button" data-action="confirm-import">Add to cookbook</button>
     <button class="button button-outline" data-action="add">Use another link</button></div>`);
