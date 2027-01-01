@@ -175,7 +175,7 @@ function recipePage(recipe) {
 
 function renderRoute() {
   currentRecipe = recipes.find(recipe => recipe.id === location.hash.slice(1));
-  document.title = currentRecipe ? `${currentRecipe.title} · Tablebook` : 'Tablebook · My cookbook';
+  document.title = currentRecipe ? `${currentRecipe.title} · Table Book` : 'Table Book by Tracy Darlington';
   if (currentRecipe) recipePage(currentRecipe);
   else home();
 }
@@ -194,7 +194,7 @@ function openRecipe(recipe, replaceId) {
 
 function addDialog() {
   showDialog(`<h2 id="dialog-title">Add a recipe</h2>
-    <p>Paste a link from a recipe website to preview the ingredients and steps.</p>
+    <p>Paste a recipe website link to preview the ingredients and steps. You can add your own photo before saving.</p>
     <form id="link-form">
       <label class="field">Recipe link <input type="url" name="url" required placeholder="https://…" maxlength="2000" inputmode="url" autocomplete="off"></label>
       <div class="form-actions"><button class="button" value="fetch">Import from link</button>
@@ -219,11 +219,38 @@ function previewImport(recipe) {
         <ol>${recipe.steps.map(step => `<li>${escape(step.text)}</li>`).join('')}</ol>
       </details>
     </div>
+    <label class="field">Cover photo (optional) <input id="import-photo" type="file" accept="image/*"></label>
+    <div class="form-error" id="import-error" role="status"></div>
     <div class="form-actions"><button class="button" data-action="confirm-import">Add to cookbook</button>
     <button class="button button-outline" data-action="add">Use another link</button></div>`);
 }
 
 let pendingImport;
+
+async function addCoverPhoto(recipe, file) {
+  if (!file?.size) return recipe;
+  if (file.size > 20 * 1024 * 1024) throw new Error('Choose a photo under 20 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const ratio = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    const context = canvas.getContext('2d', { alpha: false });
+    context.fillStyle = '#fffdf8';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const cover = canvas.toDataURL('image/jpeg', 0.75);
+    return { ...recipe, image: cover, imageAlt: `Photo of ${recipe.title}` };
+  } catch {
+    throw new Error('That photo could not be opened. Try a JPEG or PNG.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function existingRecipe(url) {
   return recipes.find(recipe => recipe.sourceUrl === url || recipe.alternateUrl === url);
@@ -322,6 +349,7 @@ function editDialog(recipe) {
       <label class="field">Recipe name <input name="title" required maxlength="160" value="${escape(recipe?.title)}"></label>
       <label class="field">Short description <input name="description" maxlength="300" value="${escape(recipe?.description)}"></label>
       <label class="field">Category <input name="category" maxlength="50" value="${escape(recipe?.category)}"></label>
+      <label class="field">${recipe?.image ? 'Replace cover photo' : 'Cover photo'} (optional) <input type="file" name="photo" accept="image/*"></label>
       <label class="field">Total time <input name="time" maxlength="50" placeholder="e.g. 40 min" value="${escape(recipe?.time)}"></label>
       <label class="field">Serves <input name="servings" maxlength="30" value="${escape(recipe?.servings)}"></label>
       <label class="field">Ingredients, one per line <textarea name="ingredients" rows="5" required placeholder="# Sauce&#10;2 tbsp olive oil">${escape(ingredientText)}</textarea></label>
@@ -443,10 +471,24 @@ document.addEventListener('click', async event => {
     case 'format': formatDialog(); break;
     case 'edit': editDialog(currentRecipe); break;
     case 'manual': editDialog(); break;
-    case 'confirm-import':
-      if (pendingImport) openRecipe(pendingImport.recipe, pendingImport.replaceId);
-      pendingImport = undefined;
+    case 'confirm-import': {
+      const currentImport = pendingImport;
+      if (!currentImport) break;
+      const errorBox = document.querySelector('#import-error');
+      button.disabled = true;
+      errorBox.textContent = '';
+      try {
+        const recipe = await addCoverPhoto(currentImport.recipe, document.querySelector('#import-photo')?.files?.[0]);
+        if (dialog.open && currentImport === pendingImport && button.isConnected) {
+          openRecipe(recipe, currentImport.replaceId);
+        }
+      } catch (error) {
+        errorBox.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
       break;
+    }
     case 'jump': {
       const section = document.getElementById(target);
       section?.focus({ preventScroll: true });
@@ -524,15 +566,19 @@ document.addEventListener('submit', async event => {
       await submitLink(form, data, event.submitter?.value === 'save');
     } else {
       const base = recipes.find(recipe => recipe.id === form.dataset.target);
+      const submit = event.submitter;
+      if (submit) submit.disabled = true;
       const recipe = form.id === 'edit-form'
-        ? manualRecipe(data, base)
+        ? await addCoverPhoto(manualRecipe(data, base), data.photo)
         : readRecipe(JSON.parse(data.recipe.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '')), base);
-      openRecipe(recipe, base?.id);
+      if (dialog.open && form.isConnected) openRecipe(recipe, base?.id);
     }
   } catch (error) {
     form.querySelector('.form-error').textContent = error instanceof SyntaxError
       ? 'That text could not be read. Paste the complete JSON recipe from ChatGPT.'
       : error.message;
+  } finally {
+    if (event.submitter) event.submitter.disabled = false;
   }
 });
 

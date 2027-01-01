@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Tablebook — My Cookbook",
-  "short_name": "Tablebook",
+  "name": "Table Book by Tracy Darlington",
+  "short_name": "Table Book",
   "description": "A personal cookbook with ingredients and easy-to-follow cooking steps.",
   "start_url": "./index.html",
   "scope": "./",

@@ -1,6 +1,6 @@
-const CACHE = 'tablebook-shell-v4';
+const CACHE = 'tablebook-shell-v5';
 const FILES = [
-  './index.html', './style.css', './recipes.js', './app.js', './manifest.webmanifest',
+  './index.html', './style.css?v=5', './recipes.js', './app.js?v=5', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png', './assets/salmon.jpg', './assets/lamb.jpg'
 ];
 const localFiles = new Set(FILES.map(path => new URL(path, self.registration.scope).href));

@@ -5,26 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#263a2d">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Table Book">
   <meta name="description" content="A personal cookbook with ingredients and easy-to-follow cooking steps.">
   <meta name="tablebook-import-url" content="https://tablebook-family-cookbook.gap2000.chatgpt.site/api/import">
-  <title>Tablebook · My cookbook</title>
+  <title>Table Book by Tracy Darlington</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
   <script defer src="recipes.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=5"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="shell masthead-inner">
-      <a class="brand" href="#" aria-label="Tablebook home"><img class="brand-mark" src="assets/icon-192.png" width="40" height="40" alt="">Tablebook</a>
+      <a class="brand" href="#">
+        <img class="brand-mark" src="assets/icon-192.png" width="40" height="40" alt="">
+        <span class="brand-copy"><span>Table Book</span><span class="brand-byline">by Tracy Darlington</span></span>
+      </a>
       <button class="button button-light" data-action="add"><span aria-hidden="true">+</span> Add recipe</button>
     </div>
   </header>
   <main class="shell" id="app"></main>
   <footer class="shell site-footer">
-    <span>Tablebook · Personal cookbook</span>
+    <span>Table Book by Tracy Darlington</span>
     <button class="text-button" data-action="install">Install on your phone</button>
   </footer>
   <dialog id="dialog" aria-labelledby="dialog-title">
