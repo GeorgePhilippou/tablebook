@@ -75,17 +75,61 @@ const coverStyles = [
   { file: 'garden', label: 'Vegetable illustration', matches: /\b(vegetables?|vegetarian|vegan|salads?|lentils?|aubergines?|eggplants?|cauliflower|courgettes?|zucchini|broccoli|beans?|carrots?|mushrooms?|chickpeas?)\b/i }
 ];
 const pantryCover = { file: 'pantry', label: 'Cookbook illustration' };
+const publishedCovers = new Map();
+let coverCheckTime = 0;
 
-function coverFor(recipe) {
-  if (recipe.image) return { src: recipe.image, alt: recipe.imageAlt };
+function builtInCover(recipe) {
   const cover = coverStyles.find(style => style.matches.test(recipe.title)) ||
     coverStyles.find(style => style.matches.test(recipe.category)) || pantryCover;
   return { src: `assets/cover-${cover.file}.jpg`, alt: cover.label };
 }
 
+function recipeCoverKey(sourceUrl) {
+  const source = webUrl(sourceUrl);
+  if (!source) return '';
+  const url = new URL(source);
+  url.hash = '';
+  url.hostname = url.hostname.replace(/^www\./, '');
+  url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  return url.href;
+}
+
 function art(recipe, className) {
-  const cover = coverFor(recipe);
-  return `<div class="${className}"><img src="${escape(cover.src)}" alt="${escape(cover.alt)}"></div>`;
+  const key = recipeCoverKey(recipe.sourceUrl);
+  const fallback = builtInCover(recipe);
+  const cover = recipe.image ? { src: recipe.image, alt: recipe.imageAlt } : publishedCovers.get(key) || fallback;
+  const live = !recipe.image && key ? ` data-cover-key="${escape(key)}" data-cover-fallback="${fallback.src}" data-cover-fallback-alt="${fallback.alt}"` : '';
+  return `<div class="${className}"><img src="${escape(cover.src)}" alt="${escape(cover.alt)}"${live}></div>`;
+}
+
+async function refreshPublishedCovers() {
+  if (document.hidden || Date.now() - coverCheckTime < 60000) return;
+  coverCheckTime = Date.now();
+  try {
+    const response = await fetch('./covers.json', { cache: 'no-cache', signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return;
+    const covers = await response.json();
+    if (!Array.isArray(covers)) return;
+    publishedCovers.clear();
+    for (const cover of covers) {
+      const key = recipeCoverKey(cover?.sourceUrl);
+      if (key && typeof cover.image === 'string' && /^assets\/custom-cover-[a-z0-9-]+\.jpg$/.test(cover.image)) {
+        publishedCovers.set(key, { src: cover.image, alt: String(cover.alt || 'Custom recipe illustration').slice(0, 180) });
+      }
+    }
+    document.querySelectorAll('img[data-cover-key]').forEach(image => {
+      const { coverKey, coverFallback, coverFallbackAlt } = image.dataset;
+      const cover = publishedCovers.get(coverKey) || { src: coverFallback, alt: coverFallbackAlt };
+      if (image.getAttribute('src') !== cover.src) image.src = cover.src;
+      image.alt = cover.alt;
+    });
+  } catch {
+    // The existing cover stays visible when offline or the catalogue cannot load.
+  }
 }
 
 function card(recipe) {
@@ -184,6 +228,7 @@ function recipePage(recipe) {
     <div class="source">
       ${source ? `<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${escape(recipe.sourceName || 'Original recipe')} ↗</a>` : ''}
       ${alternate ? `<a href="${escape(alternate)}" target="_blank" rel="noopener noreferrer">${escape(recipe.alternateName || 'Alternate source')} ↗</a>` : ''}
+      ${source && !draft(recipe) && !recipe.image ? '<button class="text-button" data-action="request-illustration">Request an illustration</button>' : ''}
     </div>`;
 }
 
@@ -346,6 +391,17 @@ function formatDialog() {
     </div>`);
 }
 
+function illustrationDialog(recipe) {
+  const message = `Table Book cover request\n${recipe.title}\n${webUrl(recipe.sourceUrl)}`;
+  showDialog(`<h2 id="dialog-title">Request an illustration</h2>
+    <p>Send this recipe link to the person who makes your covers. A published cover will appear on your recipe when you next open Table Book online.</p>
+    <label class="field">Request to share <textarea id="illustration-request" rows="4" readonly>${escape(message)}</textarea></label>
+    <div class="form-actions">
+      ${navigator.share ? '<button class="button" data-action="share-illustration">Share request</button>' : ''}
+      <button class="button button-outline" data-action="copy" data-target="illustration-request">Copy request</button>
+    </div>`);
+}
+
 function importDialog(target = '') {
   showDialog(`<h2 id="dialog-title">Import a recipe</h2>
     <p>Paste the formatted recipe from ChatGPT. You can paste the whole JSON code block.</p>
@@ -484,6 +540,16 @@ document.addEventListener('click', async event => {
     case 'close': dialog.close(); break;
     case 'import': importDialog(target); break;
     case 'format': formatDialog(); break;
+    case 'request-illustration': illustrationDialog(currentRecipe); break;
+    case 'share-illustration': {
+      const request = document.querySelector('#illustration-request');
+      try {
+        await navigator.share({ title: 'Table Book cover request', text: request.value });
+      } catch (error) {
+        if (error.name !== 'AbortError') notify('Sharing is unavailable. Use Copy request instead.');
+      }
+      break;
+    }
     case 'edit': editDialog(currentRecipe); break;
     case 'manual': editDialog(); break;
     case 'confirm-import': {
@@ -516,7 +582,7 @@ document.addEventListener('click', async event => {
       renderCollection();
       break;
     case 'copy': {
-      const request = document.querySelector('#format-request');
+      const request = document.getElementById(target || 'format-request');
       try {
         await navigator.clipboard.writeText(request.value);
         button.textContent = 'Copied ✓';
@@ -619,6 +685,15 @@ dialog.addEventListener('close', () => {
   wakeLock?.release().catch(() => {});
 });
 document.addEventListener('visibilitychange', keepAwake);
+document.addEventListener('visibilitychange', refreshPublishedCovers);
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (image instanceof HTMLImageElement && image.dataset.coverFallback &&
+      image.getAttribute('src') !== image.dataset.coverFallback) {
+    image.src = image.dataset.coverFallback;
+    image.alt = image.dataset.coverFallbackAlt;
+  }
+}, true);
 window.addEventListener('hashchange', () => {
   if (dialog.open) dialog.close();
   renderRoute();
@@ -632,3 +707,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 renderRoute();
+refreshPublishedCovers();

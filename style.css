@@ -81,7 +81,7 @@ h1 { font-size: clamp(3rem, 7vw, 5.25rem); letter-spacing: -.05em }
 .step h3 { font-size: 1.35rem; margin: .25rem 0 .4rem }
 .step p { color: var(--muted) }
 .cue { display: inline-block; font-size: .88rem; font-weight: 650; color: var(--accent); margin-top: .45rem }
-.source { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; color: var(--muted); font-size: .9rem }
+.source { margin-top: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.1rem; color: var(--muted); font-size: .9rem }
 .draft-panel { margin-top: 1.2rem }
 .empty { padding-block: 1.5rem; color: var(--muted) }
 dialog { width: min(550px, calc(100% - 24px)); max-height: min(760px, calc(100dvh - 24px)); border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); background: var(--white); padding: clamp(1.2rem, 5vw, 2rem); box-shadow: 0 20px 70px #171e1850 }
